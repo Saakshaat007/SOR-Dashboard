@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests + pipeline smoke run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install pandas numpy pyarrow scikit-learn lightgbm xgboost matplotlib pytest
+      - name: Unit tests
+        run: pytest -q
+      - name: End-to-end pipeline on the bundled sample
+        run: python scripts/run_pipeline.py --sample
+      - name: Check the dashboard data is valid JSON
+        run: python -c "import json; [json.load(open(f'docs/data/{f}')) for f in ('analytics.json','replay.json')]"

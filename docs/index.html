@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SOR Analytics · BTCUSDT Order Book Intelligence</title>
+  <meta name="description" content="Smart Order Routing analytics on 3.7M BTCUSDT limit order book snapshots: live replay, signal research, machine learning models and a cost-aware backtest." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236366f1'/><path d='M7 22l6-7 5 4 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 32 32"><path d="M7 22l6-7 5 4 7-9" /></svg></div>
+      <div>
+        <div class="brand-title">SOR Analytics</div>
+        <div class="brand-sub">Smart Order Routing · Order Book Intelligence</div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="overview">Overview</button>
+      <button class="tab" data-tab="replay">Live Replay</button>
+      <button class="tab" data-tab="research">Signal Research</button>
+      <button class="tab" data-tab="models">ML Models</button>
+      <button class="tab" data-tab="method">Methodology</button>
+    </nav>
+    <div class="data-badge" id="data-badge">BTCUSDT · 10-level LOB</div>
+  </header>
+
+  <main>
+    <!-- ============================== OVERVIEW ============================== -->
+    <section class="page active" id="page-overview">
+      <div class="hero">
+        <div>
+          <h1>From order book imbalance to routing decisions</h1>
+          <p class="lead">An end-to-end analytics project on <b id="ov-rows">3.7M</b> real BTCUSDT limit order book snapshots:
+            a rule-based routing engine, a statistical test of its signal, machine learning models evaluated on a strict
+            time-based split, and a cost-aware backtest.</p>
+        </div>
+        <div class="hero-meta" id="hero-meta"></div>
+      </div>
+
+      <div class="kpis" id="ov-kpis"></div>
+
+      <div class="grid g-3-1">
+        <div class="card" data-export="price">
+          <div class="card-head"><h3>BTCUSDT mid price</h3><span class="hint">5-minute closes · shaded areas show the train / validation / test split</span></div>
+          <div class="chart tall"><canvas id="ov-price"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Key findings</h3></div>
+          <ol class="findings" id="ov-findings"></ol>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Pipeline</h3><span class="hint">Python (pandas · scikit-learn · LightGBM · XGBoost) → JSON → this dashboard</span></div>
+        <div class="pipeline">
+          <div class="step"><span>01</span><b>Ingest</b><small>3.7M snapshots · 10 levels · 250 ms</small></div>
+          <div class="arrow"></div>
+          <div class="step"><span>02</span><b>Features</b><small id="pl-feat">28 causal microstructure features</small></div>
+          <div class="arrow"></div>
+          <div class="step"><span>03</span><b>Rule engine</b><small>Signal · Heat · Route</small></div>
+          <div class="arrow"></div>
+          <div class="step"><span>04</span><b>Models</b><small>LogReg · LightGBM · XGBoost</small></div>
+          <div class="arrow"></div>
+          <div class="step"><span>05</span><b>Evaluation</b><small>Time split · backtest · costs</small></div>
+        </div>
+      </div>
+
+      <div class="card" data-export="daily">
+        <div class="card-head"><h3>Daily market profile</h3></div>
+        <div class="table-wrap"><table class="tbl" id="ov-daily"></table></div>
+      </div>
+    </section>
+
+    <!-- ============================== REPLAY ============================== -->
+    <section class="page" id="page-replay">
+      <div class="replay-bar card">
+        <div class="controls">
+          <button class="btn primary" id="rp-play">▶ Play</button>
+          <div class="seg" id="rp-speed">
+            <button data-speed="1">1×</button><button data-speed="4" class="on">4×</button><button data-speed="16">16×</button>
+          </div>
+          <input type="range" id="rp-scrub" min="0" max="100" value="0" />
+          <span class="mono" id="rp-clock">--</span>
+        </div>
+        <div class="hint" id="rp-note">Replaying an out-of-sample session (test period). Model probabilities come from the selected model; it never saw these data during training.</div>
+      </div>
+
+      <div class="grid g-replay-top">
+        <div class="card signal-card" id="rp-signal-card">
+          <div class="label">Rule signal</div>
+          <div class="big" id="rp-signal">--</div>
+          <div class="reason" id="rp-reason">Press play to start the replay.</div>
+          <div class="route-chip" id="rp-route">--</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Model view</h3><span class="hint" id="rp-model-name"></span></div>
+          <div class="prob-bar" id="rp-prob">
+            <div class="seg-sell" style="width:33%">Sell</div><div class="seg-hold" style="width:34%">Hold</div><div class="seg-buy" style="width:33%">Buy</div>
+          </div>
+          <div class="ml-call" id="rp-ml-call">--</div>
+          <div class="agree" id="rp-agree"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Market Heat</h3><span class="hint">0 = sellers · 100 = buyers</span></div>
+          <canvas id="rp-gauge" height="130"></canvas>
+          <div class="gauge-num"><span id="rp-heat">--</span><small>/100</small></div>
+        </div>
+        <div class="card stats">
+          <div><label>Mid price</label><b class="mono" id="rp-mid">--</b><small id="rp-mid-chg"></small></div>
+          <div><label>Spread</label><b class="mono" id="rp-spread">--</b><small id="rp-cond"></small></div>
+          <div><label>Top-of-book imbalance</label><b class="mono" id="rp-obi1">--</b></div>
+          <div><label>10-level imbalance</label><b class="mono" id="rp-obi10">--</b></div>
+        </div>
+      </div>
+
+      <div class="grid g-2">
+        <div class="card" data-export="rp-price">
+          <div class="card-head"><h3>Price with signals</h3><span class="hint">▲ BUY · ▼ SELL (rule engine)</span></div>
+          <div class="chart"><canvas id="rp-price-chart"></canvas></div>
+        </div>
+        <div class="card" data-export="rp-obi">
+          <div class="card-head"><h3>Imbalance vs thresholds</h3><span class="hint">A signal fires when the purple line crosses ±0.3 (and depth agrees)</span></div>
+          <div class="chart"><canvas id="rp-obi-chart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="grid g-3">
+        <div class="card" data-export="rp-book">
+          <div class="card-head"><h3>Order book (top 5)</h3></div>
+          <div class="ladder" id="rp-ladder"></div>
+        </div>
+        <div class="card" data-export="rp-outcome">
+          <div class="card-head"><h3>Scorecard</h3><span class="hint" id="rp-outcome-hint">Calls are graded once their 10 s outcome is known</span></div>
+          <div class="score-grid" id="rp-score"></div>
+          <div class="chart short"><canvas id="rp-outcome-chart"></canvas></div>
+        </div>
+        <div class="card" data-export="rp-routes">
+          <div class="card-head"><h3>Routing decisions</h3></div>
+          <div class="chart short"><canvas id="rp-route-chart"></canvas></div>
+          <div class="feed" id="rp-feed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== RESEARCH ============================== -->
+    <section class="page" id="page-research">
+      <div class="section-intro">
+        <h2>Does order book imbalance predict the next move?</h2>
+        <p>The dashboard's rule fires BUY when top-of-book imbalance &gt; +0.3 and 10-level depth agrees (SELL is the mirror image).
+          Here every signal across all <b id="rs-rows">3.7M</b> snapshots is tested against the realised mid-price move 1–60 seconds later.</p>
+      </div>
+      <div class="kpis" id="rs-kpis"></div>
+      <div class="grid g-2">
+        <div class="card" data-export="rs-horizon">
+          <div class="card-head"><h3>Average forward return after a signal</h3><span class="hint">basis points · mid-to-mid</span></div>
+          <div class="chart"><canvas id="rs-horizon-chart"></canvas></div>
+        </div>
+        <div class="card" data-export="rs-hit">
+          <div class="card-head"><h3>Hit rate by horizon</h3><span class="hint">share of signals followed by a move in the predicted direction (ties excluded)</span></div>
+          <div class="chart"><canvas id="rs-hit-chart"></canvas></div>
+        </div>
+        <div class="card" data-export="rs-deciles">
+          <div class="card-head"><h3>Imbalance deciles → next 10 s</h3><span class="hint">a monotonic staircase is evidence of a real, if small, predictive relationship</span></div>
+          <div class="chart"><canvas id="rs-decile-chart"></canvas></div>
+        </div>
+        <div class="card" data-export="rs-thresh">
+          <div class="card-head"><h3>Threshold trade-off</h3><span class="hint">higher threshold → fewer but stronger signals</span></div>
+          <div class="chart"><canvas id="rs-thresh-chart"></canvas></div>
+        </div>
+      </div>
+      <div class="card" data-export="rs-table">
+        <div class="card-head"><h3>Signal statistics</h3></div>
+        <div class="table-wrap"><table class="tbl" id="rs-table"></table></div>
+      </div>
+    </section>
+
+    <!-- ============================== MODELS ============================== -->
+    <section class="page" id="page-models">
+      <div class="section-intro">
+        <h2>Predicting the next 10 seconds: Sell · Hold · Buy</h2>
+        <p id="md-intro"></p>
+      </div>
+      <div class="kpis" id="md-kpis"></div>
+      <div class="grid g-2">
+        <div class="card" data-export="md-board">
+          <div class="card-head"><h3>Model leaderboard</h3><span class="hint">out-of-sample test set · sorted by macro F1</span></div>
+          <div class="table-wrap"><table class="tbl" id="md-board"></table></div>
+        </div>
+        <div class="card" data-export="md-cm">
+          <div class="card-head"><h3>Confusion matrix</h3>
+            <select id="md-cm-model" class="select"></select></div>
+          <div class="cm" id="md-cm"></div>
+          <div class="per-class" id="md-perclass"></div>
+        </div>
+      </div>
+      <div class="grid g-2">
+        <div class="card" data-export="md-imp">
+          <div class="card-head"><h3>What drives the predictions</h3>
+            <div class="seg small" id="md-imp-mode"><button data-mode="gain" class="on">Gain</button><button data-mode="perm">Permutation</button></div></div>
+          <div class="chart xtall"><canvas id="md-imp-chart"></canvas></div>
+        </div>
+        <div class="stack">
+          <div class="card" data-export="md-labels">
+            <div class="card-head"><h3>Label threshold sensitivity</h3><span class="hint">10 s horizon · class balance vs threshold</span></div>
+            <div class="chart short"><canvas id="md-label-chart"></canvas></div>
+          </div>
+          <div class="card" data-export="md-cal">
+            <div class="card-head"><h3>Calibration</h3><span class="hint">is a 70%-confident call right 70% of the time?</span></div>
+            <div class="chart short"><canvas id="md-cal-chart"></canvas></div>
+          </div>
+        </div>
+      </div>
+      <div class="grid g-3-1">
+        <div class="card" data-export="md-bt">
+          <div class="card-head"><h3>Backtest: cumulative net P&amp;L (bps)</h3><span class="hint">test period · spread costs included · entry threshold chosen on validation</span></div>
+          <div class="chart tall"><canvas id="md-bt-chart"></canvas></div>
+        </div>
+        <div class="card" data-export="md-fee">
+          <div class="card-head"><h3>Fee sensitivity</h3><span class="hint">avg net bps per trade</span></div>
+          <div class="chart tall"><canvas id="md-fee-chart"></canvas></div>
+        </div>
+      </div>
+      <div class="card" data-export="md-bt-table">
+        <div class="card-head"><h3>Backtest summary</h3></div>
+        <div class="table-wrap"><table class="tbl" id="md-bt-table"></table></div>
+      </div>
+    </section>
+
+    <!-- ============================== METHOD ============================== -->
+    <section class="page" id="page-method">
+      <div class="section-intro">
+        <h2>Methodology &amp; design decisions</h2>
+        <p>How the numbers on this dashboard were produced, and why they can be trusted.</p>
+      </div>
+      <div class="grid g-2 method" id="method-cards"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Built by <a href="https://github.com/Saakshaat007">Saakshaat Saini</a> · originally developed during a 2026 Deloitte internship, rebuilt as an open analytics project.</span>
+    <span>Data: public BTCUSDT 10-level order book (Jan 9–20, 2023). Educational project, not investment advice.</span>
+  </footer>
+
+  <div class="loading" id="loading"><div class="spinner"></div><span>Loading 3.7M-snapshot analysis…</span></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
