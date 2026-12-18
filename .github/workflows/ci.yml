@@ -20,10 +20,12 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install dependencies
-        run: pip install pandas numpy pyarrow scikit-learn lightgbm xgboost matplotlib pytest
+        run: pip install pandas numpy pyarrow scikit-learn lightgbm xgboost matplotlib duckdb pytest
       - name: Unit tests
         run: pytest -q
       - name: End-to-end pipeline on the bundled sample
         run: python scripts/run_pipeline.py --sample
+      - name: SQL layer on the sample, cross-checked against Python
+        run: python scripts/run_sql.py --sample
       - name: Check the dashboard data is valid JSON
         run: python -c "import json; [json.load(open(f'docs/data/{f}')) for f in ('analytics.json','replay.json')]"

@@ -1,0 +1,10 @@
+check_name,value
+rows,3730870.0
+missing best prices,0.0
+crossed books (ask <= bid),0.0
+bid levels out of order,0.0
+ask levels out of order,0.0
+duplicate timestamps,0.0
+median interval (ms),250.0
+p99.9 interval (ms),278.0
+gaps longer than 60 s,1.0

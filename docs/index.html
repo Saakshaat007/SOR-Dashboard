@@ -56,9 +56,9 @@
       </div>
 
       <div class="card">
-        <div class="card-head"><h3>Pipeline</h3><span class="hint">Python (pandas · scikit-learn · LightGBM · XGBoost) → JSON → this dashboard</span></div>
+        <div class="card-head"><h3>Pipeline</h3><span class="hint">Python (pandas · scikit-learn · LightGBM · XGBoost) + SQL (DuckDB) → JSON → this dashboard</span></div>
         <div class="pipeline">
-          <div class="step"><span>01</span><b>Ingest</b><small>3.7M snapshots · 10 levels · 250 ms</small></div>
+          <div class="step"><span>01</span><b>Ingest &amp; SQL</b><small>3.7M snapshots · Parquet · DuckDB checks</small></div>
           <div class="arrow"></div>
           <div class="step"><span>02</span><b>Features</b><small id="pl-feat">28 causal microstructure features</small></div>
           <div class="arrow"></div>

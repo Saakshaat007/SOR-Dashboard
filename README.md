@@ -9,6 +9,8 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/Saakshaat007/SOR-Dashboard/ci.yml?branch=main&style=for-the-badge&label=tests)](https://github.com/Saakshaat007/SOR-Dashboard/actions/workflows/ci.yml)
 
 ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
+![SQL](https://img.shields.io/badge/SQL-336791?logo=postgresql&logoColor=white)
+![DuckDB](https://img.shields.io/badge/DuckDB-FFF000?logo=duckdb&logoColor=black)
 ![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white)
 ![LightGBM](https://img.shields.io/badge/LightGBM-2E7D32)
@@ -33,6 +35,7 @@ This project builds that decision layer on real order book data and then asks th
 | | Result (out-of-sample unless noted) |
 |---|---|
 | 📦 **Data** | 3,730,870 snapshots · 10 levels per side · every 250 ms · Jan 9–20, 2023 · validated (0 missing, 0 crossed books) |
+| 🗄️ **SQL layer** | 6 DuckDB queries (CTEs, `LEAD`/`LAG`/`NTILE`/`RANK` window functions, `UNPIVOT`) run on all 3.7M rows in **0.6 s** and match the Python results exactly |
 | 🔎 **Signal research** | When the price moved within 1 s of a rule signal, it moved the signalled way **82%** of the time (all 3.7M snapshots) |
 | 🤖 **Best model** | Logistic Regression · **macro F1 0.458** vs 0.295 for always-Hold and 0.272 for the rule, on 605k unseen snapshots |
 | 🎯 **Directional precision** | **24.7%** of Buy/Sell calls hit a >2 bps move: **2.4×** the 10.3% base rate |
@@ -57,6 +60,7 @@ This project builds that decision layer on real order book data and then asks th
 <td width="50%" valign="top">
 
 ### 🧠 Reproducible analysis pipeline
+- `sql/`: **SQL analytics layer** (DuckDB) for data quality, daily profile, imbalance deciles, signal hit rates, routing mix and intraday liquidity, each cross-checked against Python
 - `src/sor/`: a tested Python package covering features, signals, labels, split, models and backtest
 - **28 causal microstructure features**: multi-depth & weighted imbalance, order flow imbalance (Cont–Kukanov–Stoikov), microprice, volatility, momentum
 - **Chronological train / validation / test** with a purge gap; model chosen on validation
@@ -96,7 +100,15 @@ early stopping halts LightGBM after ~80 rounds, a sign of low signal-to-noise. T
 
 **Volatility features say *whether* a >2 bps move is coming; imbalance features say *which way*.** That is why a pure imbalance rule struggles on a 3-class target.
 
-### 4. Costs decide everything, which is the case for smart routing
+### 4. SQL: intraday liquidity has a clear daily rhythm
+
+<img src="reports/figures/hourly_liquidity_sql.png" width="100%">
+
+Computed entirely in SQL ([`sql/06_hourly_liquidity.sql`](sql/06_hourly_liquidity.sql)): tick volatility at **00:00 UTC (0.88 bps)** is ~**4.5×** the quietest hour
+(06:00 UTC, 0.20 bps), with a second active window during US trading hours (13:00–17:00 UTC), when the price moves on up to 30% of 250 ms ticks.
+Signals fired in quiet hours rarely get a chance to pay off, which suggests time-of-day-aware routing.
+
+### 5. Costs decide everything, which is the case for smart routing
 
 <img src="reports/figures/backtest.png" width="100%">
 
@@ -114,12 +126,46 @@ The practical conclusion: the signal's value lies in choosing **passive vs aggre
 
 ---
 
+## 🗄️ SQL analytics layer
+
+The core analyses are also written as plain SQL in [`sql/`](sql) and run with **DuckDB** directly on the Parquet file, with no database server.
+`scripts/run_sql.py` runs every query on the full dataset, saves the results to [`reports/sql/`](reports/sql), and **fails if any SQL answer differs from the
+Python pipeline** (6 unit tests enforce the same on the sample).
+
+| Query | SQL techniques | What it answers |
+|---|---|---|
+| [`00_book_view.sql`](sql/00_book_view.sql) | CTE, `CASE`, derived columns | Mid price, spread, imbalance and the BUY/SELL/NEUTRAL rule as a reusable view |
+| [`01_data_quality.sql`](sql/01_data_quality.sql) | `LAG`, `FILTER`, `MEDIAN`, `QUANTILE_CONT`, `UNION ALL` | Completeness, crossed books, level ordering, duplicates, sampling gaps |
+| [`02_daily_profile.sql`](sql/02_daily_profile.sql) | `ARG_MIN`/`ARG_MAX`, `STDDEV_SAMP`, `GROUP BY` | Daily OHLC, change %, average spread, tick volatility |
+| [`03_imbalance_deciles.sql`](sql/03_imbalance_deciles.sql) | `LEAD`, `NTILE` window functions | Forward 10 s return and P(up)/P(down) by imbalance decile |
+| [`04_signal_hit_rates.sql`](sql/04_signal_hit_rates.sql) | named `WINDOW`, `UNPIVOT`, conditional aggregation | Signal accuracy at 1 s, 5 s, 10 s, 30 s and 60 s |
+| [`05_routing_mix.sql`](sql/05_routing_mix.sql) | `CASE` routing logic, `SUM() OVER ()` | Share of each execution route and its average spread |
+| [`06_hourly_liquidity.sql`](sql/06_hourly_liquidity.sql) | `LAG`, `LN`, `RANK() OVER` | Hourly volatility, activity and imbalance, ranked |
+
+```sql
+-- 03 · Does order book imbalance predict the next 10 seconds?
+WITH fwd AS (
+    SELECT obi_l1,
+           10000 * (LEAD(mid, 40) OVER (ORDER BY ts) / mid - 1) AS fwd_10s_bps,
+           NTILE(10) OVER (ORDER BY obi_l1, ts)                  AS decile
+    FROM book
+)
+SELECT decile, ROUND(AVG(fwd_10s_bps), 4) AS mean_fwd_10s_bps,
+       ROUND(AVG(CASE WHEN fwd_10s_bps > 0 THEN 1 ELSE 0 END), 4) AS p_up
+FROM fwd WHERE fwd_10s_bps IS NOT NULL
+GROUP BY decile ORDER BY decile;
+```
+
+---
+
 ## 🏗️ Architecture
 
 ```mermaid
 flowchart LR
     A[("Raw order book<br/>3.7M × 42 cols<br/>1.2 GB CSV")] --> B["sor.data<br/>load · validate · Parquet cache"]
     B --> C["sor.features<br/>28 causal features"]
+    B --> S["sql/ + DuckDB<br/>6 analytical queries"]
+    S --> T[["reports/sql<br/>cross-checked vs Python"]]
     B --> D["sor.signals<br/>Signal · Heat · Route"]
     C --> E["sor.labels + sor.split<br/>10 s target · time split · purge"]
     E --> F["sor.models<br/>LogReg · LightGBM · XGBoost"]
@@ -165,18 +211,20 @@ SOR-Dashboard/
 │   ├── index.html · assets/   # HTML/CSS/JS, Chart.js, SheetJS
 │   ├── data/                  # analytics.json + replay.json (pipeline output)
 │   └── screenshots/
+├── sql/                       # SQL analytics layer (DuckDB): 7 queries
 ├── src/sor/                   # Python package
 │   ├── data.py  features.py  signals.py  labels.py
-│   └── split.py  models.py   backtest.py  config.py
+│   └── split.py  models.py   backtest.py  sqlstore.py  config.py
 ├── scripts/
 │   ├── run_pipeline.py        # end-to-end: data → research → models → backtest → JSON
+│   ├── run_sql.py             # runs sql/*.sql on 3.7M rows, cross-checks against Python
 │   └── make_figures.py        # README charts
 ├── notebooks/
 │   ├── 01_data_and_signal_research.ipynb
 │   └── 02_models_and_backtest.ipynb
-├── tests/test_core.py         # 12 unit tests (causality, split, routing, costs, ...)
+├── tests/                     # 18 unit tests (causality, split, routing, costs, SQL = Python)
 ├── data/sample/               # 20k-row sample (full 1.2 GB file: see data/README.md)
-├── reports/                   # metrics.json + figures
+├── reports/                   # metrics.json, figures, sql/ results
 └── Makefile · requirements.txt · .github/workflows/ci.yml
 ```
 
@@ -188,11 +236,12 @@ cd SOR-Dashboard
 pip install -r requirements.txt
 
 make sample      # end-to-end run on the bundled 20k-row sample (seconds)
+python scripts/run_sql.py --sample   # SQL layer on the sample
 make test        # unit tests
 make serve       # dashboard at http://localhost:8000
 ```
 
-With the full dataset at `data/raw/1-09-1-20.csv` ([details](data/README.md)): `make all` reruns the pipeline, figures, notebooks and tests
+With the full dataset at `data/raw/1-09-1-20.csv` ([details](data/README.md)): `make all` reruns the pipeline, SQL layer, figures, notebooks and tests
 (about 2 minutes on a laptop).
 
 ---
@@ -201,13 +250,14 @@ With the full dataset at `data/raw/1-09-1-20.csv` ([details](data/README.md)): `
 
 | Area | Evidence in this repo |
 |---|---|
-| **Data engineering** | 1.2 GB CSV → validated, typed, Parquet-cached frame; 3.7M rows processed in ~25 s |
+| **SQL** | 7 DuckDB queries with CTEs, window functions (`LEAD`, `LAG`, `NTILE`, `RANK`), `UNPIVOT` and conditional aggregation, validated against Python |
+| **Data engineering** | 1.2 GB CSV → validated, typed, Parquet-cached frame; 3.7M rows processed in ~25 s; SQL over Parquet in 0.6 s |
 | **Feature engineering** | Microstructure features from the literature (OFI, microprice, multi-depth imbalance), all causal and unit-tested |
 | **Statistical analysis** | Decile analysis, horizon decay, threshold sensitivity, calibration, and awareness of overlapping-sample bias |
 | **Machine learning** | Multiclass classification, class weighting, early stopping, model selection on validation, gain + permutation importance |
 | **Evaluation rigour** | Chronological split with purge gap, baselines, leakage experiment, out-of-sample backtest with cost sensitivity |
 | **Visualisation & BI** | Interactive 5-tab dashboard (Chart.js), Excel export, publication-quality matplotlib figures, Power BI edition |
-| **Engineering practice** | Python package, Makefile, unit tests, CI, reproducible notebooks, documentation |
+| **Engineering practice** | Python package, Makefile, 18 unit tests, CI, reproducible notebooks, documentation |
 | **Communication** | Plain-English findings for non-technical readers; every metric traceable to code |
 
 ## ⚠️ Limitations & next steps

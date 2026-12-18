@@ -1,0 +1,6 @@
+route,decisions,share,avg_spread
+Aggressive Taker,1478016,0.3962,0.1
+Passive Maker,1452939,0.3894,0.1
+Low-Latency Standby,782430,0.2097,0.1158
+Split Order (TWAP),8838,0.0024,1.0114
+Liquidity-Seeking Sweep,8647,0.0023,1.0525

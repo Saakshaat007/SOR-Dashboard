@@ -119,6 +119,21 @@ def main():
     ax.set_xlabel("horizon"); ax.set_ylabel("price moved the signalled way")
     ax.set_title("Rule signal: strong at 1 s, decaying with horizon", loc="left"); ax.legend()
     save(fig, "signal_horizon.png")
+    # 6. intraday pattern from the SQL layer (reports/sql/06_hourly_liquidity.csv)
+    import pandas as pd
+    hp = config.REPORTS / "sql" / "06_hourly_liquidity.csv"
+    if hp.exists():
+        h = pd.read_csv(hp)
+        fig, ax = plt.subplots(figsize=(10, 3.8))
+        ax.bar(h["hour_utc"], h["tick_vol_bps"], color=[PINK if r <= 4 else ACC for r in h["volatility_rank"]], width=.75)
+        ax2 = ax.twinx()
+        ax2.plot(h["hour_utc"], h["share_of_ticks_moving"], color=CYAN, marker="o", lw=2, label="share of 250 ms ticks where the price moved")
+        ax2.set_ylim(0, h["share_of_ticks_moving"].max() * 1.35); ax2.grid(False)
+        ax2.yaxis.set_major_formatter(lambda y, _: f"{y:.0%}")
+        ax.set_xticks(range(0, 24, 2)); ax.set_xlabel("hour of day (UTC)"); ax.set_ylabel("tick volatility (bps)")
+        ax.set_title("Intraday liquidity pattern (computed in SQL with DuckDB, 3.7M rows)", loc="left")
+        ax2.legend(loc="upper right")
+        save(fig, "hourly_liquidity_sql.png")
     print("figures written to", config.FIGURES)
 
 

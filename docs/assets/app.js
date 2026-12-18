@@ -605,7 +605,8 @@ function renderMethod() {
   const cards = [
     ["1 · Data", `<p><b>${short(P.rows)}</b> snapshots of a public <b>BTCUSDT</b> limit order book with ${P.levels} price levels per side, sampled every
       ~${P.median_interval_ms} ms from ${P.start.slice(0, 16)} to ${P.end.slice(0, 16)} UTC. Validated: no missing values, no crossed books,
-      levels correctly ordered, a single gap longer than a minute (93 s on Jan 11).</p>`],
+      levels correctly ordered, a single gap longer than a minute (93 s on Jan 11). The same audit and the core statistics are
+      re-computed in SQL (DuckDB, <code>sql/</code>) and must match the Python results exactly.</p>`],
     ["2 · Rule engine (the original dashboard)", `<ul>
       <li><b>Signal:</b> BUY if top-of-book imbalance &gt; +${cfg.imbalance_threshold} and 10-level imbalance &gt; 0; SELL is the mirror; else HOLD.</li>
       <li><b>Market Heat:</b> <code>((OBI₁ + OBI₁₀)/2 + 1) × 50</code>, from 0 (sellers) to 100 (buyers).</li>

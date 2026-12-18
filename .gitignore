@@ -13,6 +13,7 @@ venv/
 # Sample-mode outputs (CI smoke test)
 docs/data/*.sample.json
 reports/metrics.sample.json
+reports/sql/sample/
 
 # OS / editors
 .DS_Store
